@@ -1,4 +1,4 @@
-import mongoose, { Types, type ClientSession } from "mongoose";
+import mongoose, { Types } from "mongoose";
 import { AppError } from "@utils/app-error.js";
 import { ConversationType, MessageStatus, MessageType } from "./messages.enums.js";
 import { conversationRepository } from "./conversation.repository.js";

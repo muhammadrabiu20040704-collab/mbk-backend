@@ -5,33 +5,85 @@ import { messagesService } from "./messages.service.js";
 import { MessageType } from "./messages.enums.js";
 
 export class MessagesController {
+  /**
+   * Strict ObjectId validation.
+   * Accepts only canonical 24-character hexadecimal strings.
+   */
+  private parseObjectId(value: unknown, errorMessage: string, statusCode = 400): Types.ObjectId {
+    if (typeof value !== "string" || !/^[0-9a-fA-F]{24}$/.test(value)) {
+      throw new AppError(errorMessage, statusCode);
+    }
+
+    return new Types.ObjectId(value);
+  }
+
+  /**
+   * Validates authenticated user and returns ObjectId.
+   */
   private getCurrentUserId(req: Request): Types.ObjectId {
     if (!req.user) {
       throw new AppError("Authentication required.", 401);
     }
 
-    if (!Types.ObjectId.isValid(req.user.sub)) {
-      throw new AppError("Invalid authenticated user ID.", 401);
+    return this.parseObjectId(req.user.sub, "Invalid authenticated user ID.", 401);
+  }
+
+  /**
+   * Ensures request body is a valid object.
+   */
+  private getRequestBody(req: Request): Record<string, unknown> {
+    const body: unknown = req.body;
+
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      throw new AppError("Request body must be a valid object.", 400);
     }
 
-    return new Types.ObjectId(req.user.sub);
+    return body as Record<string, unknown>;
+  }
+
+  /**
+   * Validates optional query string parameters.
+   */
+  private getOptionalQueryString(value: unknown, fieldName: string): string | undefined {
+    if (value === undefined) {
+      return undefined;
+    }
+
+    if (typeof value !== "string" || value.length === 0) {
+      throw new AppError(`Invalid ${fieldName}.`, 400);
+    }
+
+    return value;
+  }
+
+  /**
+   * Validates pagination limit.
+   */
+  private getPaginationLimit(value: unknown, defaultLimit: number): number {
+    if (value === undefined) {
+      return defaultLimit;
+    }
+
+    if (typeof value !== "string" || !/^[0-9]+$/.test(value)) {
+      throw new AppError("Invalid pagination limit.", 400);
+    }
+
+    const limit = Number(value);
+
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
+      throw new AppError("Limit must be between 1 and 50.", 400);
+    }
+
+    return limit;
   }
 
   async createConversation(req: Request, res: Response): Promise<Response> {
     const currentUserId = this.getCurrentUserId(req);
+    const body = this.getRequestBody(req);
 
-    const { otherUserId } = req.body as {
-      otherUserId?: string;
-    };
+    const otherUserId = this.parseObjectId(body.otherUserId, "Valid other user ID is required.");
 
-    if (!otherUserId || !Types.ObjectId.isValid(otherUserId)) {
-      throw new AppError("Valid other user ID is required.", 400);
-    }
-
-    const conversation = await messagesService.createDirectConversation(
-      currentUserId,
-      new Types.ObjectId(otherUserId),
-    );
+    const conversation = await messagesService.createDirectConversation(currentUserId, otherUserId);
 
     return res.status(201).json({
       success: true,
@@ -43,20 +95,11 @@ export class MessagesController {
   async getConversations(req: Request, res: Response): Promise<Response> {
     const currentUserId = this.getCurrentUserId(req);
 
-    const rawLimit = req.query.limit;
-    const rawCursor = req.query.cursor;
+    const limit = this.getPaginationLimit(req.query.limit, 20);
 
-    const limit = rawLimit === undefined ? 20 : Number(rawLimit);
+    const cursor = this.getOptionalQueryString(req.query.cursor, "conversation cursor");
 
-    if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
-      throw new AppError("Limit must be between 1 and 50.", 400);
-    }
-
-    if (rawCursor !== undefined && typeof rawCursor !== "string") {
-      throw new AppError("Invalid conversation cursor.", 400);
-    }
-
-    const result = await messagesService.getUserConversations(currentUserId, limit, rawCursor);
+    const result = await messagesService.getUserConversations(currentUserId, limit, cursor);
 
     return res.status(200).json({
       success: true,
@@ -68,16 +111,12 @@ export class MessagesController {
   async getConversation(req: Request, res: Response): Promise<Response> {
     const currentUserId = this.getCurrentUserId(req);
 
-    const conversationId = req.params.conversationId;
-
-    if (typeof conversationId !== "string" || !Types.ObjectId.isValid(conversationId)) {
-      throw new AppError("Invalid conversation ID.", 400);
-    }
-
-    const conversation = await messagesService.getConversation(
-      new Types.ObjectId(conversationId),
-      currentUserId,
+    const conversationId = this.parseObjectId(
+      req.params.conversationId,
+      "Invalid conversation ID.",
     );
+
+    const conversation = await messagesService.getConversation(conversationId, currentUserId);
 
     return res.status(200).json({
       success: true,
@@ -89,26 +128,22 @@ export class MessagesController {
   async sendMessage(req: Request, res: Response): Promise<Response> {
     const currentUserId = this.getCurrentUserId(req);
 
-    const conversationId = req.params.conversationId;
+    const conversationId = this.parseObjectId(
+      req.params.conversationId,
+      "Invalid conversation ID.",
+    );
 
-    if (typeof conversationId !== "string" || !Types.ObjectId.isValid(conversationId)) {
-      throw new AppError("Invalid conversation ID.", 400);
-    }
+    const body = this.getRequestBody(req);
 
-    const { type, text } = req.body as {
-      type?: MessageType;
-      text?: string;
-    };
-
-    if (type !== MessageType.TEXT) {
+    if (body.type !== MessageType.TEXT) {
       throw new AppError("Only text messages are supported by this request.", 400);
     }
 
-    const message = await messagesService.sendTextMessage(
-      new Types.ObjectId(conversationId),
-      currentUserId,
-      text ?? "",
-    );
+    if (typeof body.text !== "string") {
+      throw new AppError("Message text must be a string.", 400);
+    }
+
+    const message = await messagesService.sendTextMessage(conversationId, currentUserId, body.text);
 
     return res.status(201).json({
       success: true,
@@ -120,22 +155,16 @@ export class MessagesController {
   async getMessages(req: Request, res: Response): Promise<Response> {
     const currentUserId = this.getCurrentUserId(req);
 
-    const conversationId = req.params.conversationId;
-
-    if (typeof conversationId !== "string" || !Types.ObjectId.isValid(conversationId)) {
-      throw new AppError("Invalid conversation ID.", 400);
-    }
-
-    const limit = req.query.limit ? Number(req.query.limit) : undefined;
-
-    const cursor = req.query.cursor ? String(req.query.cursor) : undefined;
-
-    const result = await messagesService.getMessages(
-      new Types.ObjectId(conversationId),
-      currentUserId,
-      limit,
-      cursor,
+    const conversationId = this.parseObjectId(
+      req.params.conversationId,
+      "Invalid conversation ID.",
     );
+
+    const limit = this.getPaginationLimit(req.query.limit, 30);
+
+    const cursor = this.getOptionalQueryString(req.query.cursor, "message cursor");
+
+    const result = await messagesService.getMessages(conversationId, currentUserId, limit, cursor);
 
     return res.status(200).json({
       success: true,
@@ -147,16 +176,9 @@ export class MessagesController {
   async markMessageAsRead(req: Request, res: Response): Promise<Response> {
     const currentUserId = this.getCurrentUserId(req);
 
-    const messageId = req.params.messageId;
+    const messageId = this.parseObjectId(req.params.messageId, "Invalid message ID.");
 
-    if (typeof messageId !== "string" || !Types.ObjectId.isValid(messageId)) {
-      throw new AppError("Invalid message ID.", 400);
-    }
-
-    const message = await messagesService.markMessageAsRead(
-      new Types.ObjectId(messageId),
-      currentUserId,
-    );
+    const message = await messagesService.markMessageAsRead(messageId, currentUserId);
 
     return res.status(200).json({
       success: true,
@@ -168,16 +190,9 @@ export class MessagesController {
   async markMessageAsDelivered(req: Request, res: Response): Promise<Response> {
     const currentUserId = this.getCurrentUserId(req);
 
-    const messageId = req.params.messageId;
+    const messageId = this.parseObjectId(req.params.messageId, "Invalid message ID.");
 
-    if (typeof messageId !== "string" || !Types.ObjectId.isValid(messageId)) {
-      throw new AppError("Invalid message ID.", 400);
-    }
-
-    const message = await messagesService.markMessageAsDelivered(
-      new Types.ObjectId(messageId),
-      currentUserId,
-    );
+    const message = await messagesService.markMessageAsDelivered(messageId, currentUserId);
 
     return res.status(200).json({
       success: true,
@@ -189,16 +204,9 @@ export class MessagesController {
   async deleteMessage(req: Request, res: Response): Promise<Response> {
     const currentUserId = this.getCurrentUserId(req);
 
-    const messageId = req.params.messageId;
+    const messageId = this.parseObjectId(req.params.messageId, "Invalid message ID.");
 
-    if (typeof messageId !== "string" || !Types.ObjectId.isValid(messageId)) {
-      throw new AppError("Invalid message ID.", 400);
-    }
-
-    const message = await messagesService.deleteMessage(
-      new Types.ObjectId(messageId),
-      currentUserId,
-    );
+    const message = await messagesService.deleteMessage(messageId, currentUserId);
 
     return res.status(200).json({
       success: true,
