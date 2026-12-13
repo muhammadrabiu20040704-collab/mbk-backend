@@ -43,12 +43,25 @@ export class MessagesController {
   async getConversations(req: Request, res: Response): Promise<Response> {
     const currentUserId = this.getCurrentUserId(req);
 
-    const conversations = await messagesService.getUserConversations(currentUserId);
+    const rawLimit = req.query.limit;
+    const rawCursor = req.query.cursor;
+
+    const limit = rawLimit === undefined ? 20 : Number(rawLimit);
+
+    if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+      throw new AppError("Limit must be between 1 and 50.", 400);
+    }
+
+    if (rawCursor !== undefined && typeof rawCursor !== "string") {
+      throw new AppError("Invalid conversation cursor.", 400);
+    }
+
+    const result = await messagesService.getUserConversations(currentUserId, limit, rawCursor);
 
     return res.status(200).json({
       success: true,
-      message: "Conversation retrieved successfully.",
-      data: conversations,
+      message: "Conversations retrieved successfully.",
+      data: result,
     });
   }
 

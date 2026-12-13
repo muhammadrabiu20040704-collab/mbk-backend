@@ -45,6 +45,7 @@ const conversationSchema = new Schema<IConversation>(
 conversationSchema.index({
   participants: 1,
   updatedAt: -1,
+  _id: -1,
 });
 
 export const Conversation = model<IConversation>("Conversation", conversationSchema);

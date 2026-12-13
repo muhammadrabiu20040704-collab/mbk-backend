@@ -42,3 +42,8 @@ export interface IPaginatedMessages {
   nextCursor?: string;
   hasNextPage: boolean;
 }
+
+export interface IMessageCursor {
+  createdAt: Date;
+  id: Types.ObjectId;
+}

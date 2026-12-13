@@ -7,10 +7,22 @@ export class MediaService {
     folder: string,
     resourceType: MediaResourceType = "image",
   ): Promise<UploadedMedia> {
+    if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+      throw new Error("A valid non-empty media buffer is required.");
+    }
+
+    if (!folder || !folder.trim()) {
+      throw new Error("A valid upload folder is required.");
+    }
+
+    if (resourceType !== "image" && resourceType !== "video") {
+      throw new Error("Invalid media resource type.");
+    }
+
     return new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
         {
-          folder,
+          folder: folder.trim(),
           resource_type: resourceType,
         },
         (error, result) => {
@@ -19,10 +31,15 @@ export class MediaService {
             return;
           }
 
+          if (result.resource_type !== resourceType || !result.secure_url || !result.public_id) {
+            reject(new Error("Cloudinary returned invalid media metadata."));
+            return;
+          }
+
           resolve({
             url: result.secure_url,
             publicId: result.public_id,
-            resourceType: result.resource_type as MediaResourceType,
+            resourceType,
             width: result.width,
             height: result.height,
             format: result.format,

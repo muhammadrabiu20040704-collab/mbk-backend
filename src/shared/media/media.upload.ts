@@ -22,7 +22,8 @@ export const profileImageUpload = multer({
   storage,
   fileFilter: imageFileFilter,
   limits: {
-    fileSize: 8 * 1024 * 1024,
+    fileSize: MEDIA_LIMITS.PROFILE_PICTURE_MAX_SIZE,
+    files: 1,
   },
 });
 
