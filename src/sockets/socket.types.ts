@@ -30,8 +30,8 @@ export interface ClientToServerEvents {
   "message:send": (
     payload: {
       conversationId: string;
-      type: MessageType;
-      text?: string;
+      type: MessageType.TEXT;
+      text: string;
     },
     ack?: (response: MessageSendAck) => void,
   ) => void;
@@ -100,6 +100,6 @@ export interface SocketMessage {
   type: MessageType;
   text?: string;
   status: MessageStatus;
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt: string;
+  updatedAt: string;
 }

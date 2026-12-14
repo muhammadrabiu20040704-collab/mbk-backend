@@ -178,11 +178,11 @@ export const registerMessageSocketEvents = (socket: MBKSocket): void => {
         id: message._id.toString(),
         conversationId: message.conversationId.toString(),
         senderId: message.senderId.toString(),
-        type: message.type,
+        type: MessageType.TEXT,
         text: message.text,
         status: message.status,
-        createdAt: message.createdAt ?? new Date(),
-        updatedAt: message.updatedAt ?? new Date(),
+        createdAt: (message.createdAt ?? new Date()).toISOString(),
+        updatedAt: (message.updatedAt ?? new Date()).toISOString(),
       };
 
       socket.to(room).emit("message:new", {

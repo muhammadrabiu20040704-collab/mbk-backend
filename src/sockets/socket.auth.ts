@@ -19,6 +19,14 @@ export const authenticateSocket = (socket: MBKSocket): void => {
 
   const payload = jwtService.verifyAccessToken(token);
 
+  if (typeof payload.sub !== "string" || !/^[0-9a-fA-F]{24}$/.test(payload.sub)) {
+    throw new AppError("Invalid authenticated user ID.", 401);
+  }
+
+  if (typeof payload.username !== "string" || !payload.username.trim()) {
+    throw new AppError("Invalid authenticated user.", 401);
+  }
+
   socket.data.user = {
     id: payload.sub,
     username: payload.username,
