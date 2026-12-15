@@ -7,7 +7,7 @@ import type {
   RecordingPreference,
 } from "./presentation.enums.js";
 
-import type { UploadedMedia } from "shared/media/media.types.js";
+import type { UploadedMedia } from "../../shared/media/media.types.js";
 
 export interface IPresentation {
   presenterId: Types.ObjectId;
@@ -33,15 +33,25 @@ export interface IPresentation {
 }
 
 export interface PresentationListFilters {
-  visibility?: PresentationVisibility;
+  visibility?: PresentationVisibility[];
+  presenterIds?: Types.ObjectId[];
   status?: PresentationStatus;
   presentationType?: PresentationType;
-
+  feedMode?: boolean;
   category?: string;
   search?: string;
   scheduledAfter?: Date;
 }
 
-export type UpdatePresentationInput = Omit<Partial<IPresentation>, "scheduledAt"> & {
+export type UpdatePresentationInput = {
+  title?: string;
+  description?: string;
+  category?: string;
+  topic?: string;
+  visibility?: PresentationVisibility;
+  recordingPreference?: RecordingPreference;
   scheduledAt?: Date | string | null;
+  durationMinutes?: number;
+  status?: PresentationStatus;
+  coverImage?: UploadedMedia;
 };

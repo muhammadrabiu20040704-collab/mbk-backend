@@ -3,7 +3,7 @@ import { Types } from "mongoose";
 import { AppError } from "@utils/app-error.js";
 import { presentationService } from "./presentation.service.js";
 import type { PresentationListFilters } from "./presentation.types.js";
-import { PresentationType } from "./presentation.enums.js";
+import type { ListPresentationsQuery } from "./presentation.validation.js";
 
 function getCurrentUserId(req: Request): Types.ObjectId {
   const userId = req.user?.sub;
@@ -83,42 +83,18 @@ export class PresentationController {
   }
 
   async list(req: Request, res: Response) {
-    const { page, limit, type, category, search } = req.query;
+    const viewerId = getCurrentUserId(req);
 
-    // Validate query parameter types
-    if (
-      (page !== undefined && typeof page !== "string") ||
-      (limit !== undefined && typeof limit !== "string") ||
-      (type !== undefined && typeof type !== "string") ||
-      (category !== undefined && typeof category !== "string") ||
-      (search !== undefined && typeof search !== "string")
-    ) {
-      throw new AppError("Invalid query parameters.", 400);
-    }
-
-    const pageNumber = page === undefined ? 1 : Number(page);
-    const limitNumber = limit === undefined ? 10 : Number(limit);
-
-    if (
-      !Number.isInteger(pageNumber) ||
-      pageNumber < 1 ||
-      !Number.isInteger(limitNumber) ||
-      limitNumber < 1
-    ) {
-      throw new AppError("Page and limit must be positive integers.", 400);
-    }
-
-    if (type !== undefined && !Object.values(PresentationType).includes(type as PresentationType)) {
-      throw new AppError("Invalid presentation type.", 400);
-    }
+    const { page, limit, type, category, search } = res.locals
+      .validatedQuery as ListPresentationsQuery;
 
     const filters: PresentationListFilters = {
-      ...(type && { presentationType: type as PresentationType }),
-      ...(category?.trim() && { category: category.trim() }),
-      ...(search?.trim() && { search: search.trim() }),
+      ...(type && { presentationType: type }),
+      ...(category && { category }),
+      ...(search && { search }),
     };
 
-    const result = await presentationService.listPublic(filters, pageNumber, limitNumber);
+    const result = await presentationService.listPublic(viewerId, filters, page, limit);
 
     return res.status(200).json({
       success: true,

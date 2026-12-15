@@ -127,14 +127,31 @@ export class ConnectionRepository {
     firstUserId: Types.ObjectId,
     secondUserId: Types.ObjectId,
   ): Promise<boolean> {
-    const participantKey = [firstUserId.toString(), secondUserId.toString()].sort().join(":");
-
     const connection = await Connection.exists({
-      participantKey,
       status: ConnectionStatus.ACCEPTED,
+      $or: [
+        {
+          requesterId: firstUserId,
+          recipientId: secondUserId,
+        },
+        {
+          requesterId: secondUserId,
+          recipientId: firstUserId,
+        },
+      ],
     });
 
     return connection !== null;
+  }
+
+  async findAllAcceptedConnections(userId: Types.ObjectId): Promise<IConnection[]> {
+    return Connection.find({
+      $or: [{ requesterId: userId }, { recipientId: userId }],
+      status: ConnectionStatus.ACCEPTED,
+    })
+      .select("requesterId recipientId")
+      .lean()
+      .exec();
   }
 }
 

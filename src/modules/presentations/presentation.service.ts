@@ -82,6 +82,15 @@ export class PresentationService {
       throw new AppError("Invalid recording preference.", 400);
     }
 
+    if (
+      data.durationMinutes !== undefined &&
+      (!Number.isInteger(data.durationMinutes) ||
+        data.durationMinutes < 1 ||
+        data.durationMinutes > 1440)
+    ) {
+      throw new AppError("Invalid presentation duration.", 400);
+    }
+
     const presentationData: Partial<IPresentation> = {
       presenterId,
       title: data.title.trim(),
@@ -101,6 +110,9 @@ export class PresentationService {
           ? RecordingPreference.NONE
           : recordingPreference,
       ...(scheduledAt && { scheduledAt }),
+      ...(data.durationMinutes !== undefined && {
+        durationMinutes: data.durationMinutes,
+      }),
     };
 
     let uploadedCover: UploadedMedia | undefined;
@@ -220,17 +232,39 @@ export class PresentationService {
       throw new AppError("You are not allowed to update this presentation.", 403);
     }
 
-    // 4. Prevent editing an already published live presentation
+    // 4. Prepare allowed updates
+    const updates: UpdatePresentationInput = {};
+
+    // Handle presentation cancellation
+    if (data.status !== undefined) {
+      if (data.status !== PresentationStatus.CANCELLED) {
+        throw new AppError("Presentation status can only be changed to CANCELLED.", 400);
+      }
+
+      if (existing.status === PresentationStatus.CANCELLED) {
+        throw new AppError("Presentation is already cancelled.", 400);
+      }
+
+      updates.status = PresentationStatus.CANCELLED;
+    }
+
+    if (
+      data.status === PresentationStatus.CANCELLED &&
+      (Object.keys(data).some((key) => key !== "status") || coverFile)
+    ) {
+      throw new AppError("Cancellation cannot be combined with other updates.", 400);
+    }
+
+    // 5. Prevent editing an already published live presentation
     if (
       existing.presentationType === PresentationType.LIVE &&
-      existing.status === PresentationStatus.PUBLISHED
+      existing.status === PresentationStatus.PUBLISHED &&
+      data.status !== PresentationStatus.CANCELLED
     ) {
       throw new AppError("Published live presentations cannot be edited.", 400);
     }
 
-    // 5. Prepare only allowed fields
-    const updates: UpdatePresentationInput = {};
-
+    // 6. Prepare only allowed fields
     if (data.title !== undefined) {
       if (!data.title.trim()) {
         throw new AppError("Presentation title cannot be empty.", 400);
@@ -369,22 +403,38 @@ export class PresentationService {
     }
   }
 
-  async listPublic(filters: PresentationListFilters, page: number, limit: number) {
-    const safePage = Number.isInteger(page) && page > 0 ? page : 1;
+  async listPublic(
+    viewerId: Types.ObjectId,
+    filters: PresentationListFilters,
+    page: number,
+    limit: number,
+  ) {
+    const safePage = Number.isSafeInteger(page) && page > 0 ? page : 1;
 
     const safeLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 50) : 10;
 
+    // 1. Get accepted connections
+    const connections = await connectionRepository.findAllAcceptedConnections(viewerId);
+    // 2. Extract connected user IDs
+    const connectedUserIds = connections.map((connection) =>
+      connection.requesterId.equals(viewerId) ? connection.recipientId : connection.requesterId,
+    );
+
+    // 3. Build visibility filters
     const queryFilters: PresentationListFilters = {
       ...filters,
-      visibility: PresentationVisibility.PUBLIC,
+      visibility: [PresentationVisibility.PUBLIC, PresentationVisibility.CONNECTIONS],
+      presenterIds: connectedUserIds,
     };
 
-    // Public listing must never expose drafts or cancelled presentations.
+    // 4. Exclude drafts and cancelled presentations
     if (filters.presentationType === PresentationType.LIVE) {
       queryFilters.status = PresentationStatus.SCHEDULED;
       queryFilters.scheduledAfter = new Date();
-    } else {
+    } else if (filters.presentationType === PresentationType.RECORDED) {
       queryFilters.status = PresentationStatus.PUBLISHED;
+    } else {
+      queryFilters.feedMode = true;
     }
 
     return presentationRepository.findMany(queryFilters, safePage, safeLimit);
