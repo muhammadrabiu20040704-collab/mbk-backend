@@ -16,6 +16,8 @@ export const env = {
 
   NODE_ENV: process.env.NODE_ENV === "production" ? "production" : "development",
 
+  MONGODB_TEST_URI: process.env.MONGODB_TEST_URI,
+
   MONGODB_URI: required(process.env.MONGODB_URI, "MONGODB_URI"),
 
   JWT_SECRET: required(process.env.JWT_SECRET, "JWT_SECRET"),
