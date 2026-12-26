@@ -48,7 +48,7 @@ export class PresentationRepository {
     }
 
     return Presentation.findByIdAndUpdate(presentationId, updateQuery, {
-      new: true,
+      returnDocument: "after",
       runValidators: true,
     });
   }

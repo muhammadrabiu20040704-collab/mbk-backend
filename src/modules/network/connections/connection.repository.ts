@@ -72,7 +72,7 @@ export class ConnectionRepository {
         $set: { status: ConnectionStatus.ACCEPTED },
       },
       {
-        new: true,
+        returnDocument: "after",
         session,
       },
     ).exec();
