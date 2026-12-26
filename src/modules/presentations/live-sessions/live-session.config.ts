@@ -1,0 +1,3 @@
+export const LIVE_SESSION_CONFIG = {
+  PRESENTER_GRACE_PERIOD_SECONDS: 60,
+} as const;

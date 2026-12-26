@@ -9,10 +9,12 @@ import {
 import { authMiddleware } from "@middleware/auth.middleware.js";
 import { presentationController } from "./presentation.controller.js";
 import { presentationCoverUpload } from "../../shared/media/media.upload.js";
+import liveSessionRouter from "./live-sessions/live-session.router.js";
 
 const router = Router();
 
 router.use(authMiddleware);
+router.use("/", liveSessionRouter);
 
 router.post(
   "/",

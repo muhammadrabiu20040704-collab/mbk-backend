@@ -14,7 +14,12 @@ function required(value: string | undefined, name: string): string {
 export const env = {
   PORT: Number(process.env.PORT) || 5000,
 
-  NODE_ENV: process.env.NODE_ENV === "production" ? "production" : "development",
+  NODE_ENV:
+    process.env.NODE_ENV === "production"
+      ? "production"
+      : process.env.NODE_ENV === "test"
+        ? "test"
+        : "development",
 
   MONGODB_TEST_URI: process.env.MONGODB_TEST_URI,
 

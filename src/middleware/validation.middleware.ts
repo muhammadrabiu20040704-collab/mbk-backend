@@ -40,3 +40,23 @@ export const validateQuery = (schema: z.ZodTypeAny) => {
     next();
   };
 };
+
+export const validateParams = (schema: z.ZodTypeAny) => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const result = schema.safeParse(req.params);
+
+    if (!result.success) {
+      const errors = result.error.flatten();
+
+      return res.status(400).json({
+        success: false,
+        message: "Parameter validation failed.",
+        errors: errors.fieldErrors,
+      });
+    }
+
+    res.locals.validatedParams = result.data;
+
+    next();
+  };
+};
